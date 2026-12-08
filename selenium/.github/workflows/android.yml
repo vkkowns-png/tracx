@@ -1,0 +1,28 @@
+name: Selenium Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['selenium/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: selenium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Flutter platform scaffolding
+        run: flutter create --platforms=android,ios --project-name selenium_operator .
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selenium-debug-apk
+          path: selenium/build/app/outputs/flutter-apk/app-debug.apk
