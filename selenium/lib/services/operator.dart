@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'ai_client.dart';
 
 class PendingAction {
   const PendingAction(this.kind, this.argument, this.description);
@@ -15,7 +14,6 @@ class OperatorResult {
 
 class SeleniumOperator {
   static const _channel = MethodChannel('com.selenium.operator/accessibility');
-  final _ai = AiClient.fromEnvironment();
 
   Future<OperatorResult> process(String command) async {
     final q = command.trim();
@@ -41,11 +39,7 @@ class SeleniumOperator {
     if (RegExp(r'\b(send|delete|pay|purchase|buy|भेजो|डिलीट|खरीदो|भुगतान)\b', caseSensitive: false).hasMatch(q)) {
       return const OperatorResult('Sending messages, deleting data, purchases and payments are not enabled. Typing is supported, but you must review and tap Send yourself.');
     }
-    try {
-      return OperatorResult(await _ai.ask(q));
-    } catch (_) {
-      return const OperatorResult('I can still run supported offline commands. The online AI brain is unavailable until its backend is deployed and configured.');
-    }
+    return const OperatorResult('I can run supported offline phone commands: open apps, tap visible text, type, scroll and go back. Try “help” to see examples. I do not use an online AI service.');
   }
 
   List<String> _splitSteps(String command) {
