@@ -132,8 +132,9 @@ class _OperatorScreenState extends State<OperatorScreen> {
     });
     final message = await _operator.execute(action);
     if (!mounted) return;
+    final failed = message.startsWith('I could not') || message.startsWith('Accessibility service') || message.startsWith('The action could not');
     final completed = _stepIndex;
-    final hasNext = _plan.isNotEmpty && completed < _plan.length;
+    final hasNext = !failed && _plan.isNotEmpty && completed < _plan.length;
     setState(() {
       _busy = false;
       if (hasNext) {
@@ -145,8 +146,8 @@ class _OperatorScreenState extends State<OperatorScreen> {
         _pending = null;
         _plan = [];
         _stepIndex = 0;
-        _reply = message;
-        _status = 'Task complete';
+        _reply = failed ? '$message Remaining steps cancelled.' : message;
+        _status = failed ? 'Plan stopped' : 'Task complete';
       }
     });
     await _speak(_reply);
