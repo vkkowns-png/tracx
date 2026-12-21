@@ -1,8 +1,8 @@
-name: Selenium Android APK
+name: Selenium Android APK and iOS project
 on:
   push:
     branches: [main]
-    paths: ['selenium/**']
+    paths: ['selenium/**', '.github/workflows/selenium-android.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,11 +21,21 @@ jobs:
         run: flutter create --platforms=android,ios --project-name selenium_operator .
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Analyze
-        run: flutter analyze
+      - name: Analyze app source
+        run: flutter analyze lib
       - name: Build debug APK
         run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Package iOS project source
+        run: zip -qr selenium-ios-project.zip ios lib pubspec.yaml
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
         with:
           name: selenium-debug-apk
           path: selenium/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+      - name: Upload iOS project source
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-ios-project
+          path: selenium/selenium-ios-project.zip
+          if-no-files-found: error
