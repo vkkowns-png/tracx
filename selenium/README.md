@@ -1,21 +1,36 @@
 # Selenium Phone Operator
-Android-first bilingual voice assistant foundation.
 
-## Included
-- Flutter UI with speech-to-text and spoken replies (device speech services required).
-- Offline commands for time/date/help, supported app launches, back, and confirmed visible-text taps.
-- Android native bridge and opt-in Accessibility Service.
-- Cloudflare Worker template for an OpenAI-compatible AI endpoint.
-- GitHub Actions debug APK build.
+Selenium is an Android-first bilingual voice assistant foundation with an iOS Flutter project scaffold exported by CI.
 
-## Build
-Open **Actions → Selenium Android APK → Run workflow**. Download artifact `selenium-debug-apk` from the completed run. Pushes touching `selenium/**` also trigger a build.
+## Current capabilities
+- Flutter dark interface with selectable English (India) and Hindi (India) speech recognition and spoken responses. Availability depends on installed device speech/TTS services.
+- Offline commands for time/date/help, opening a supported installed app, going back, and tapping visible text.
+- Hindi/English aliases for common app names and basic command phrases.
+- Android native bridge and opt-in Accessibility Service. The user must enable it in Android Settings.
+- Cloudflare Worker template for an OpenAI-compatible online assistant endpoint.
+- GitHub Actions builds a debug APK and packages the generated iOS project source.
+
+## Build artifacts
+Open **Actions → Selenium Android APK and iOS project** and download:
+- `selenium-debug-apk` — Android debug APK.
+- `selenium-ios-project` — Flutter iOS project source archive.
+
+The iOS source archive is not an installable iOS app. Building/signing/running iOS requires macOS with Xcode and Apple signing setup.
 
 ## Android setup
-Install the APK, tap the accessibility icon, and enable **Selenium Operator** in Android Accessibility settings. You can disable it there at any time.
+Install the debug APK, tap the accessibility icon, and enable **Selenium Operator** in Android Accessibility settings. You can disable it there at any time. Android may show additional permission prompts depending on device and OS version.
 
-## AI backend
-Deploy `backend/worker.js` as a Cloudflare Worker. Set Worker variables/secrets `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL`. Build with `--dart-define=SELENIUM_API_URL=https://YOUR-WORKER.workers.dev`. Keep provider keys server-side. Free provider quotas vary.
+## Online AI backend
+Deploy `backend/worker.js` as a Cloudflare Worker. Configure Worker secrets/variables:
+- `AI_BASE_URL` — OpenAI-compatible chat completions endpoint.
+- `AI_API_KEY` — provider API key (keep this server-side).
+- `AI_MODEL` — model identifier.
 
-## Limitations
-This is not an unrestricted autonomous agent. App control depends on Android Accessibility permission and target-app behavior. Banking/payment screens, CAPTCHA, protected apps, and some games may block automation. Sending messages, purchases, payments, and deleting data are not implemented. iOS requires a separate Shortcuts/App Intents integration; this implementation is Android-only.
+Build the app with `--dart-define=SELENIUM_API_URL=https://YOUR-WORKER.workers.dev`. The Worker is only a template until you deploy it and configure a provider. Provider free quotas and terms vary. Do not put provider keys in the mobile app or commit them to Git.
+
+## Important limitations
+This is **not yet a full autonomous phone operator**. It does not have a general multi-step planning/execution engine, continuous wake-word listening, notification reading, WhatsApp message sending, calling, alarm creation, or broad device-setting controls. The current online AI endpoint returns text; it cannot directly execute AI-generated device actions.
+
+Android app control is limited to the supported app-launch, back, and visible-text tap bridge. Other apps can block accessibility automation; banking/payment screens, CAPTCHA, protected apps, and some games are not supported. Consequential actions such as sending messages, purchases, payments, and deleting data need dedicated user-confirmed flows and are intentionally not implemented.
+
+iOS does not permit unrestricted cross-app UI automation. A future iOS version must use supported App Intents, Shortcuts, URL schemes, and app APIs. The exported iOS folder is only the Flutter platform scaffold, not a completed iOS operator.
