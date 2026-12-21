@@ -34,6 +34,8 @@ class _OperatorScreenState extends State<OperatorScreen> {
   String _status = 'Ready • Offline commands available';
   String _reply = 'Hello. I am Selenium. Give me a command in English or Hindi.';
   PendingAction? _pending;
+  List<PendingAction> _plan = [];
+  int _stepIndex = 0;
 
   @override
   void initState() {
@@ -104,7 +106,9 @@ class _OperatorScreenState extends State<OperatorScreen> {
     setState(() {
       _busy = true;
       _pending = null;
-      _status = 'Processing command…';
+      _plan = [];
+      _stepIndex = 0;
+      _status = 'Understanding your task…';
     });
     final result = await _operator.process(command);
     if (!mounted) return;
@@ -112,7 +116,9 @@ class _OperatorScreenState extends State<OperatorScreen> {
       _busy = false;
       _reply = result.message;
       _pending = result.pending;
-      _status = result.pending == null ? 'Ready' : 'Waiting for your confirmation';
+      _plan = result.plan;
+      _stepIndex = result.pending == null ? 0 : 1;
+      _status = result.pending == null ? 'Ready' : (result.plan.length > 1 ? 'Plan ready • Step 1 of ${result.plan.length}' : 'Waiting for your confirmation');
     });
     await _speak(result.message);
   }
@@ -126,13 +132,24 @@ class _OperatorScreenState extends State<OperatorScreen> {
     });
     final message = await _operator.execute(action);
     if (!mounted) return;
+    final completed = _stepIndex;
+    final hasNext = _plan.isNotEmpty && completed < _plan.length;
     setState(() {
       _busy = false;
-      _pending = null;
-      _reply = message;
-      _status = 'Ready';
+      if (hasNext) {
+        _pending = _plan[completed];
+        _stepIndex = completed + 1;
+        _reply = '$message Next: ${_pending!.description}. Confirm to continue.';
+        _status = 'Plan progress • Step ${_stepIndex} of ${_plan.length}';
+      } else {
+        _pending = null;
+        _plan = [];
+        _stepIndex = 0;
+        _reply = message;
+        _status = 'Task complete';
+      }
     });
-    await _speak(message);
+    await _speak(_reply);
   }
 
   @override
@@ -190,7 +207,7 @@ class _OperatorScreenState extends State<OperatorScreen> {
                   Text(_reply, style: const TextStyle(fontSize: 16)),
                   if (_pending != null) ...[
                     const SizedBox(height: 12),
-                    Text('Proposed action: ${_pending!.description}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text('Proposed action: ${_pending!.description}' + (_plan.length > 1 ? ' (step $_stepIndex of ${_plan.length})' : ''), style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 10),
                     Row(children: [
                       Expanded(child: FilledButton(onPressed: _busy ? null : _confirm, child: const Text('CONFIRM'))),
@@ -198,7 +215,9 @@ class _OperatorScreenState extends State<OperatorScreen> {
                       Expanded(child: OutlinedButton(
                         onPressed: () => setState(() {
                           _pending = null;
-                          _status = 'Action cancelled';
+                          _plan = [];
+                          _stepIndex = 0;
+                          _status = 'Plan cancelled';
                         }),
                         child: const Text('CANCEL'),
                       )),
