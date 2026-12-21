@@ -36,10 +36,10 @@ class SeleniumOperator {
     final action = _parseAction(q);
     if (action != null) return OperatorResult('I can ${action.description.toLowerCase()}. Confirm?', pending: action);
     if (_matches(q.toLowerCase(), ['help', 'मदद', 'सहायता'])) {
-      return const OperatorResult('Try: “Open YouTube, then open Chrome”, “Instagram kholo phir YouTube kholo”, “go back”, or “tap Search”. I ask before each supported action.');
+      return const OperatorResult('Try: “Open Instagram”, “tap Messages”, “type hello”, “scroll down”, “go back”, or chain them with then. I ask before each supported action.');
     }
     if (RegExp(r'\b(send|delete|pay|purchase|buy|भेजो|डिलीट|खरीदो|भुगतान)\b', caseSensitive: false).hasMatch(q)) {
-      return const OperatorResult('Sending messages, deleting data, purchases and payments are not enabled. I will not pretend to perform them.');
+      return const OperatorResult('Sending messages, deleting data, purchases and payments are not enabled. Typing is supported, but you must review and tap Send yourself.');
     }
     try {
       return OperatorResult(await _ai.ask(q));
@@ -67,6 +67,17 @@ class SeleniumOperator {
     if (app != null) return PendingAction('launch', app, 'Open $app');
     if (_matches(lower, ['back', 'go back', 'पीछे जाओ', 'वापस जाओ', 'पीछे'])) {
       return const PendingAction('back', '', 'Go back in the current app');
+    }
+    if (RegExp(r'^(?:scroll down|swipe up|नीचे स्क्रॉल करो)$', caseSensitive: false).hasMatch(q)) {
+      return const PendingAction('scroll', 'forward', 'Scroll down');
+    }
+    if (RegExp(r'^(?:scroll up|swipe down|ऊपर स्क्रॉल करो)$', caseSensitive: false).hasMatch(q)) {
+      return const PendingAction('scroll', 'backward', 'Scroll up');
+    }
+    final type = RegExp(r'^(?:type|enter|write|लिखो|टाइप करो)\s+(.+)$', caseSensitive: false).firstMatch(q);
+    if (type != null) {
+      final value = type.group(1)!.trim();
+      return PendingAction('typeText', value, 'Type: $value');
     }
     final tap = RegExp(r'^(?:tap|click|दबाओ|क्लिक करो)\s+(.+)$', caseSensitive: false).firstMatch(q);
     if (tap != null) {
@@ -121,6 +132,12 @@ class SeleniumOperator {
         case 'tapText':
           final ok = await _channel.invokeMethod<bool>('tapText', {'text': action.argument}) ?? false;
           return ok ? 'Tapped ${action.argument}.' : 'I could not find visible text matching ${action.argument}.';
+        case 'typeText':
+          final ok = await _channel.invokeMethod<bool>('typeText', {'text': action.argument}) ?? false;
+          return ok ? 'Typed the requested text. Review it before sending.' : 'I could not find an editable text field. Tap the input box first.';
+        case 'scroll':
+          final ok = await _channel.invokeMethod<bool>('scroll', {'direction': action.argument}) ?? false;
+          return ok ? 'Scrolled.' : 'I could not find a scrollable area.';
         default:
           return 'Unsupported action.';
       }
