@@ -7,9 +7,10 @@ class PendingAction {
 }
 
 class OperatorResult {
-  const OperatorResult(this.message, {this.pending});
+  const OperatorResult(this.message, {this.pending, this.plan = const []});
   final String message;
   final PendingAction? pending;
+  final List<PendingAction> plan;
 }
 
 class SeleniumOperator {
@@ -18,48 +19,61 @@ class SeleniumOperator {
 
   Future<OperatorResult> process(String command) async {
     final q = command.trim();
-    final lower = q.toLowerCase();
     if (q.isEmpty) return const OperatorResult('Please give me a command.');
-
-    final app = _appFor(lower);
-    if (app != null) {
-      return OperatorResult('I can open $app. Shall I launch it?',
-          pending: PendingAction('launch', app, 'Open $app'));
+    final parts = _splitSteps(q);
+    if (parts.length > 1) {
+      final actions = <PendingAction>[];
+      for (final part in parts) {
+        final action = _parseAction(part);
+        if (action == null) {
+          return OperatorResult('I understood a multi-step task, but cannot safely execute every step yet. Unsupported step: “$part”. Nothing was started.');
+        }
+        actions.add(action);
+      }
+      return OperatorResult('I made a ${actions.length}-step plan. I will ask before each step and wait for it to finish before moving on.',
+          pending: actions.first, plan: actions);
     }
-
-    if (_matches(lower, ['help', 'मदद', 'सहायता'])) {
-      return const OperatorResult(
-        'You can ask me to open apps, go back, tap visible text, tell the time or date, or ask an online question. Try: YouTube kholo, Instagram kholo, वापस जाओ, or समय बताओ.');
+    final action = _parseAction(q);
+    if (action != null) return OperatorResult('I can ${action.description.toLowerCase()}. Confirm?', pending: action);
+    if (_matches(q.toLowerCase(), ['help', 'मदद', 'सहायता'])) {
+      return const OperatorResult('Try: “Open YouTube, then open Chrome”, “Instagram kholo phir YouTube kholo”, “go back”, or “tap Search”. I ask before each supported action.');
     }
-    if (_matches(lower, ['back', 'go back', 'पीछे जाओ', 'वापस जाओ', 'पीछे'])) {
-      return const OperatorResult('I can go back in the current app. Confirm?',
-          pending: PendingAction('back', '', 'Go back in the current app'));
-    }
-    if (_matches(lower, ['time', 'समय', 'टाइम'])) {
-      final d = DateTime.now();
-      return OperatorResult('The device time is ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}.');
-    }
-    if (_matches(lower, ['date', 'तारीख', 'आज की डेट'])) {
-      final d = DateTime.now();
-      return OperatorResult('Today is ${d.day}/${d.month}/${d.year}.');
-    }
-
-    final tap = RegExp(r'^(?:tap|click|दबाओ|क्लिक करो)\s+(.+)$', caseSensitive: false).firstMatch(q);
-    if (tap != null) {
-      final target = tap.group(1)!.trim();
-      return OperatorResult('I can tap “$target”. Confirm only if this is the intended control.',
-          pending: PendingAction('tapText', target, 'Tap visible text: $target'));
-    }
-
     if (RegExp(r'\b(send|delete|pay|purchase|buy|भेजो|डिलीट|खरीदो|भुगतान)\b', caseSensitive: false).hasMatch(q)) {
-      return const OperatorResult('I will not send, delete, buy, or pay without a dedicated, verified action flow. This action is not available yet.');
+      return const OperatorResult('Sending messages, deleting data, purchases and payments are not enabled. I will not pretend to perform them.');
     }
-
     try {
       return OperatorResult(await _ai.ask(q));
     } catch (_) {
       return const OperatorResult('I can still run supported offline commands. The online AI brain is unavailable until its backend is deployed and configured.');
     }
+  }
+
+  List<String> _splitSteps(String command) {
+    final normalized = command
+        .replaceAll(RegExp(r'\s*;\s*'), ' THEN ')
+        .replaceAll(RegExp(r'\s*,\s*(?:then|after that|next)\s+', caseSensitive: false), ' THEN ');
+    final pieces = normalized.split(RegExp(
+      r'\s+(?:and then|then|after that|next|phir|fir|uske baad|फिर|उसके बाद)\s+',
+      caseSensitive: false,
+    ));
+    return pieces.map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+  }
+
+  PendingAction? _parseAction(String command) {
+    final q = command.trim();
+    final lower = q.toLowerCase();
+    if (q.isEmpty) return null;
+    final app = _appFor(lower);
+    if (app != null) return PendingAction('launch', app, 'Open $app');
+    if (_matches(lower, ['back', 'go back', 'पीछे जाओ', 'वापस जाओ', 'पीछे'])) {
+      return const PendingAction('back', '', 'Go back in the current app');
+    }
+    final tap = RegExp(r'^(?:tap|click|दबाओ|क्लिक करो)\s+(.+)$', caseSensitive: false).firstMatch(q);
+    if (tap != null) {
+      final target = tap.group(1)!.trim();
+      return PendingAction('tapText', target, 'Tap visible text: $target');
+    }
+    return null;
   }
 
   bool _matches(String q, List<String> terms) => terms.any(q.contains);
@@ -87,7 +101,6 @@ class SeleniumOperator {
     for (final entry in apps.entries) {
       if (entry.value.any((alias) => target == alias || target.contains(alias))) return entry.key;
     }
-    // Natural Hindi word order: "यूट्यूब खोलो".
     if (q.endsWith(' खोलो') || q.endsWith(' ओपन करो')) {
       for (final entry in apps.entries) {
         if (entry.value.any(q.contains)) return entry.key;
@@ -104,7 +117,7 @@ class SeleniumOperator {
           return 'Opened ${action.argument}.';
         case 'back':
           final ok = await _channel.invokeMethod<bool>('globalBack') ?? false;
-          return ok ? 'Done.' : 'Accessibility service is not enabled. Enable Selenium in Android Accessibility settings.';
+          return ok ? 'Went back.' : 'Accessibility service is not enabled. Enable Selenium in Android Accessibility settings.';
         case 'tapText':
           final ok = await _channel.invokeMethod<bool>('tapText', {'text': action.argument}) ?? false;
           return ok ? 'Tapped ${action.argument}.' : 'I could not find visible text matching ${action.argument}.';
